@@ -654,6 +654,31 @@ TEST_F(Io, LeadersArriveAsAStemAndAnArrowhead) {
     EXPECT_EQ(r.skipped, 0u) << "nothing in this file is unsupported";
 }
 
+// A title block is a handful of attributes: the value of an ATTRIB is a text at its own place, while the
+// ATTDEF inside the block definition is a placeholder that must not draw the same value twice.
+TEST_F(Io, AttributesBringTheTextOfATitleBlockAndPlaceholdersDoNot) {
+    auto p = dir / "title.dxf";
+    put(p, "0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nРАМКА\n70\n0\n10\n0\n20\n0\n"
+           "0\nATTDEF\n1\n\n2\nИМЯ\n70\n0\n10\n0\n20\n0\n40\n2.5\n"
+           "0\nENDBLK\n0\nENDSEC\n" +
+           section + "0\nATTRIB\n1\nДеталь-01\n2\nИМЯ\n70\n0\n40\n2.5\n10\n5\n20\n6\n" +
+           finish);
+    auto r = registry.read(p, doc);
+    ASSERT_TRUE(r.ok()) << why(r);
+    ASSERT_EQ(doc.size(), 1u) << "the placeholder of the block definition is not an entity";
+    auto& title = dynamic_cast<const Text&>(*doc.entity(doc.entityIds().front()));
+    EXPECT_EQ(title.content(), "Деталь-01");
+    near(title.placement().applyPoint({}), {5, 6});
+    // An empty value draws nothing at all.
+    auto q = dir / "blank.dxf";
+    put(q, section + "0\nATTRIB\n1\n\n2\nИМЯ\n70\n0\n40\n2.5\n10\n1\n20\n1\n" + finish);
+    Document blank;
+    auto second = registry.read(q, blank);
+    ASSERT_TRUE(second.ok()) << why(second);
+    EXPECT_EQ(blank.size(), 0u);
+    EXPECT_EQ(second.skipped, 1u);
+}
+
 TEST_F(Io, UnsupportedRealWorldEntitiesAreCountedByType) {
     auto p = dir / "mixed.dxf";
     put(p, section +

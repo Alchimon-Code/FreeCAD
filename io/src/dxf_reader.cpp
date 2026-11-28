@@ -393,7 +393,7 @@ struct Import {
         res.warn(r.line, "LAYER", "created undeclared entity layer");
         return id;
     }
-    std::unique_ptr<Entity> label(const Record& r, Ocs o) {
+    std::unique_ptr<Entity> label(const Record& r, Ocs o, int vertical = 73) {
         auto str = text(r, 1);
         double h = r.required(40), width = r.n(41, 1);
         if (h <= 0 || width <= 0)
@@ -404,7 +404,7 @@ struct Import {
             ext[3].code == 1040)
             ink = {{real(ext[0].value), real(ext[1].value)}, {real(ext[2].value), real(ext[3].value)}};
         double a = r.n(50) * rad, sy = h / (ink.max().y - ink.min().y), sx = sy * width;
-        int hor = r.i(72), vert = r.i(73);
+        int hor = r.i(72), vert = r.i(vertical);
         bool fit = hor == 3 || hor == 5;
         auto p = o.world(r.xy(!fit && (hor || vert) ? 11 : 10));
         if (fit) {
@@ -431,6 +431,14 @@ struct Import {
             p = p - linear.applyVector({ax, ay});
         }
         return std::make_unique<Text>(str, ink, Matrix3x3::translation(p) * linear);
+    }
+    std::unique_ptr<Entity> attribute(const Record& r, Ocs o) {
+        // An attribute is its value, placed like a text, and that is what a title block is made of. Its
+        // vertical justification sits in group 74 rather than group 73, which is the only other
+        // difference from the TEXT record next to it.
+        if (text(r, 1).empty())
+            throw UnsupportedPart("attribute without a value");
+        return label(r, o, 74);
     }
     std::unique_ptr<Entity> hatch(const Record& r) {
         auto name = upper(text(r, 2));
@@ -612,6 +620,8 @@ struct Import {
             return std::make_unique<Line>(r.xy(10), r.xy(11));
         if (r.type == "CIRCLE")
             return std::make_unique<Circle>(o.world(r.xy(10)), r.required(40));
+        if (r.type == "ATTRIB" || r.type == "ATTDEF")
+            return attribute(r, o);
         if (r.type == "ELLIPSE") {
             // DXF keeps an ellipse as a centre, the vector to the end of its major axis, and the ratio of
             // the minor axis to the major one. The 2D model carries no ellipse, so the curve is walked
@@ -844,7 +854,7 @@ struct Import {
         if (r.type != "LINE" && r.type != "CIRCLE" && r.type != "ARC" && r.type != "TEXT" &&
             r.type != "MTEXT" && r.type != "LWPOLYLINE" && r.type != "INSERT" &&
             r.type != "HATCH" && r.type != "DIMENSION" && r.type != "SOLID" && r.type != "ELLIPSE" &&
-            r.type != "SPLINE" && r.type != "LEADER") {
+            r.type != "SPLINE" && r.type != "LEADER" && r.type != "ATTRIB" && r.type != "ATTDEF") {
             skip(unsupportedReason(r.type));
             return {};
         }
@@ -990,6 +1000,10 @@ void parse(const fs::path& path, Transaction& tx, IoResult& res, bool tolerant,
                 else if (current) {
                     if (++count > maxEntities)
                         throw std::invalid_argument("too many entities");
+                    // A constant attribute is drawn by every insert of its block; the rest are only
+                    // placeholders, and the values come as the ATTRIB entities of each insert.
+                    if (r.type == "ATTDEF" && (r.i(70) & 2) == 0)
+                        continue;
                     current->members.push_back(std::move(*rec));
                 }
             } else if (section == "ENTITIES") {

@@ -29,6 +29,9 @@
   and phantom lines came out solid. The renderer now splits a stroke into the ink of its pattern — ISO
   dash, dot, dash-dot and the Russian names that go with them — and carries the phase from one segment
   of an entity to the next, so a dashed circle reads as one dashed circle.
+- **Title blocks on import.** The value of an ATTRIB now arrives as a text at its own place, so the text
+  of a title block or a revision table is there instead of an empty frame; the ATTDEF of a block
+  definition is a placeholder and is not drawn, except a constant attribute, which every insert shows.
 - **Leaders on import.** A LEADER was dropped as an unsupported annotation, so a drawing of callouts
   arrived without its callouts. The stem now arrives as a polyline and the arrowhead as a filled
   triangle sized by the dimension style the leader names (a tick arrow stays a tick), and the note it
