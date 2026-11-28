@@ -57,19 +57,6 @@ class PanelFrame : public QFrame {
             fold_->hide();
     }
     bool canFold() const { return fold_ != nullptr; }
-    // How wide the panel is open, and how wide it is once folded to its name: the strip decides what to
-    // fold from the difference between the two, not from a layout that lags a step behind.
-    int openWidth() const { return minimumSizeHint().width(); }
-    int foldedWidth() const {
-        if (!fold_)
-            return openWidth();
-        int width = fold_->sizeHint().width();
-        if (const auto* box = layout()) {
-            const auto margins = box->contentsMargins();
-            width += margins.left() + margins.right();
-        }
-        return width;
-    }
     bool isFolded() const { return folded_; }
     void setFolded(bool folded) {
         if (folded_ == folded || !canFold() || !body_)
@@ -824,20 +811,36 @@ void Ribbon::fitPanels() {
         static_cast<PanelFrame*>(widget)->setFolded(false);
     row->activate();
     const int room = scroll->viewport()->width();
-    // The widths are added up instead of asking the row after every fold: a hidden body reaches the
-    // layout a moment later than the question, and a strip that folded a panel too many never unfolds it
-    // again — the whole page ended up as one row of names on a window wide enough for the buttons.
-    const int spacing = row->spacing();
-    int total = spacing * int(frames.size());
-    for (auto* widget : frames)
-        if (auto* frame = static_cast<PanelFrame*>(widget))
-            total += frame->openWidth();
-    for (int i = int(frames.size()) - 1; i >= 0 && total > room; --i) {
-        auto* frame = static_cast<PanelFrame*>(frames[i]);
-        if (!frame || !frame->canFold())
+    // Both widths of a panel are measured here, with the panel itself: asking the row after every fold
+    // reads a layout that lags a step behind, and a strip that folded a panel too many never unfolds it
+    // again — the whole Home page ended up as one row of names on a window wide enough for the buttons.
+    const auto width = [](PanelFrame* frame) {
+        frame->layout()->invalidate();
+        frame->layout()->activate();
+        return frame->minimumSizeHint().width();
+    };
+    QList<int> open, folded;
+    for (auto* widget : frames) {
+        auto* frame = static_cast<PanelFrame*>(widget);
+        const int unfolded = width(frame);
+        open << unfolded;
+        folded << unfolded;
+        if (frame->canFold()) {
+            frame->setFolded(true);
+            folded.last() = width(frame);
+            frame->setFolded(false);
+        }
+    }
+    const auto margins = row->contentsMargins();
+    int total = margins.left() + margins.right() + row->spacing() * (int(frames.size()) + 1);
+    for (int w : open)
+        total += w;
+    // A couple of pixels of air: a name that ends exactly at the edge reads as cut off by the window.
+    for (int i = int(frames.size()) - 1; i >= 0 && total > room - 2; --i) {
+        if (folded[i] >= open[i])
             continue;
-        total -= std::max(0, frame->openWidth() - frame->foldedWidth());
-        frame->setFolded(true);
+        total -= open[i] - folded[i];
+        static_cast<PanelFrame*>(frames[i])->setFolded(true);
     }
     row->activate();
     if (QWidget* content = scroll->widget())
