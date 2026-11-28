@@ -255,8 +255,6 @@ const char* unsupportedReason(const std::string& type) {
     if (solid.contains(type))
         return "3D or solid entity skipped by the 2D model";
 
-    if (type == "POINT")
-        return "point entity skipped by the 2D model";
     if (type == "MLEADER" || type == "MULTILEADER")
         return "multileader annotation skipped";
     if (type == "MLINE")
@@ -306,6 +304,8 @@ struct Import {
         }
         styles[symbolKey(text(r, 2))] = s;
     }
+    // Diameter of the marker of a point, in model units, when the drawing does not say otherwise.
+    double pointSize = 1.;
     Import(Transaction& t, IoResult& result, Document::LineTypeTable& patterns)
         : tx(t), res(result), lineTypes(patterns) {}
     std::string text(const Record& r, int c, std::string def = {}) const {
@@ -325,6 +325,9 @@ struct Import {
                 declared = true;
                 page = upper(trim(v.value));
             }
+            // A POINT carries no size of its own: how big its marker is drawn lives in the header.
+            if (k.value == "$PDSIZE" && real(v.value) > 0)
+                pointSize = real(v.value);
             if (k.value == "$INSUNITS" && integer(v.value) != 0 && integer(v.value) != 4)
                 res.warn(v.line, "$INSUNITS",
                          "model units retained without rescaling; export assumes millimetres");
@@ -618,6 +621,13 @@ struct Import {
         }
         if (r.type == "LINE")
             return std::make_unique<Line>(r.xy(10), r.xy(11));
+        if (r.type == "POINT") {
+            // A survey mark, a centre of a hole, a node of a dimension: a POINT is a place. Its shape
+            // ($PDMODE) is a display setting and is not kept, but the place survives as a dot of the
+            // marker size, so a drawing full of them does not open empty.
+            res.warn(r.line, r.type, "point imported as a dot; its marker shape is not kept");
+            return std::make_unique<Circle>(o.world(r.xy(10)), pointSize / 2);
+        }
         if (r.type == "CIRCLE")
             return std::make_unique<Circle>(o.world(r.xy(10)), r.required(40));
         if (r.type == "ATTRIB" || r.type == "ATTDEF")
@@ -854,7 +864,8 @@ struct Import {
         if (r.type != "LINE" && r.type != "CIRCLE" && r.type != "ARC" && r.type != "TEXT" &&
             r.type != "MTEXT" && r.type != "LWPOLYLINE" && r.type != "INSERT" &&
             r.type != "HATCH" && r.type != "DIMENSION" && r.type != "SOLID" && r.type != "ELLIPSE" &&
-            r.type != "SPLINE" && r.type != "LEADER" && r.type != "ATTRIB" && r.type != "ATTDEF") {
+            r.type != "SPLINE" && r.type != "LEADER" && r.type != "ATTRIB" && r.type != "ATTDEF" &&
+            r.type != "POINT") {
             skip(unsupportedReason(r.type));
             return {};
         }

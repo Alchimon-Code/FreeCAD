@@ -389,8 +389,9 @@ TEST_F(Io, VectorExportsContainLayerBoundariesStylesCoordinatesCurvesAndActualUn
     auto p = dir / "sheet.svg";
     ASSERT_TRUE(registry.write(p, doc).ok());
     auto svg = bytes(p);
-    for (auto s : {"<svg xmlns=", "viewBox=", "scale(1,-1)", "<g id=\"Деталь\"", "M -20.125 7 L -13 11.25",
-                   "stroke=\"#2ABD63\"", "stroke-width=\"0.273\"", " A 13 13 0 1 0 ",
+    for (auto s : {"<svg xmlns=", "viewBox=", "scale(1,-1)", "<g id=\"Деталь\"",
+                   "M -20.125 7 L -13 11.25", "stroke=\"#2ABD63\"", "stroke-width=\"0.273\"",
+                   " A 13 13 0 1 0 ",
                    "Резерв\" display=\"none\"", "Разрез A&lt;&amp;&gt; Ё", "</svg>"})
         EXPECT_NE(svg.find(s), svg.npos) << s;
     p = dir / "sheet.pdf";
@@ -679,26 +680,44 @@ TEST_F(Io, AttributesBringTheTextOfATitleBlockAndPlaceholdersDoNot) {
     EXPECT_EQ(second.skipped, 1u);
 }
 
+// A point is a place, not a shape: it arrives as a dot whose size the header sets, so a drawing made
+// of survey marks is not empty when it is opened.
+TEST_F(Io, APointArrivesAsADotAtItsPlace) {
+    auto p = dir / "points.dxf";
+    put(p, "0\nSECTION\n2\nHEADER\n9\n$PDSIZE\n40\n3\n0\nENDSEC\n" + section +
+               "0\nPOINT\n10\n7\n20\n-2\n" + finish);
+    auto r = registry.read(p, doc);
+    ASSERT_TRUE(r.ok()) << why(r);
+    ASSERT_EQ(doc.size(), 1u);
+    EXPECT_EQ(r.skipped, 0u);
+    auto& dot = dynamic_cast<const Circle&>(*doc.entity(doc.entityIds().front()));
+    near(dot.center(), {7, -2});
+    EXPECT_DOUBLE_EQ(dot.radius(), 1.5);
+    auto reason = std::string{};
+    for (auto& d : r.diagnostics)
+        if (d.subject == "POINT")
+            reason = d.message;
+    EXPECT_NE(reason.find("dot"), std::string::npos);
+}
+
 TEST_F(Io, UnsupportedRealWorldEntitiesAreCountedByType) {
     auto p = dir / "mixed.dxf";
     put(p, section +
                "0\n3DFACE\n10\n0\n20\n0\n11\n1\n21\n0\n12\n1\n22\n1\n13\n0\n23\n1\n"
                "0\nSPLINE\n10\n0\n20\n0\n"
                "0\nELLIPSE\n10\n0\n20\n0\n"
-               "0\nPOINT\n10\n1\n20\n1\n"
                "0\nLEADER\n10\n0\n20\n0\n"
                "0\nXLINE\n10\n0\n20\n0\n11\n1\n21\n0\n" +
                line + finish);
     auto r = registry.read(p, doc);
     ASSERT_TRUE(r.ok()) << why(r);
     EXPECT_EQ(doc.size(), 1u);
-    EXPECT_EQ(r.skipped, 6u);
+    EXPECT_EQ(r.skipped, 5u);
     std::map<std::string, std::string> reasons;
     for (auto& d : r.diagnostics)
         reasons[d.subject] = d.message;
     EXPECT_NE(reasons["3DFACE"].find("3D"), std::string::npos);
     EXPECT_NE(reasons["SPLINE"].find("knot"), std::string::npos);
-    EXPECT_NE(reasons["POINT"].find("point"), std::string::npos);
     EXPECT_NE(reasons["LEADER"].find("stem"), std::string::npos);
     EXPECT_NE(reasons["XLINE"].find("construction"), std::string::npos);
 }

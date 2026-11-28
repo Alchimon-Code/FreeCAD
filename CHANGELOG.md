@@ -32,6 +32,10 @@
 - **Title blocks on import.** The value of an ATTRIB now arrives as a text at its own place, so the text
   of a title block or a revision table is there instead of an empty frame; the ATTDEF of a block
   definition is a placeholder and is not drawn, except a constant attribute, which every insert shows.
+- **Points on import.** A POINT used to be dropped; it now arrives as a dot at its place, sized by
+  `$PDSIZE` from the header (`1` model unit across when the drawing leaves it at zero), so survey
+  marks and node points are visible instead of silently missing. The marker shape of `$PDMODE` is a
+  display setting and is not kept.
 - **Leaders on import.** A LEADER was dropped as an unsupported annotation, so a drawing of callouts
   arrived without its callouts. The stem now arrives as a polyline and the arrowhead as a filled
   triangle sized by the dimension style the leader names (a tick arrow stays a tick), and the note it
