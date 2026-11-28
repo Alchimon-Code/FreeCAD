@@ -525,6 +525,12 @@ QWidget* Ribbon::page(const QString& key) {
     return widget ? widget : pages_->widget(index_[key]);
 }
 
+// A folded panel says what it is with the down-pointing arrow of its menu beside the word: a text-only
+// button draws no arrow of its own, and a name between two hairlines does not say that it opens anything.
+QString foldText(const QString& source) {
+    return QCoreApplication::translate("MainWindow", source.toUtf8().constData()) + QStringLiteral(" \u25be");
+}
+
 // The name of a folded panel is a button, and the button carries the entries of that panel: the
 // commands of a panel of buttons, the values of a panel of widgets.
 static QToolButton* foldButton(const QString& title, const std::function<void(QMenu*)>& fill,
@@ -532,7 +538,7 @@ static QToolButton* foldButton(const QString& title, const std::function<void(QM
     auto* fold = new QToolButton(parent);
     fold->setObjectName("ribbonPanelFold");
     fold->setProperty("titleSource", title);
-    fold->setText(QCoreApplication::translate("MainWindow", title.toUtf8().constData()));
+    fold->setText(foldText(title));
     fold->setToolButtonStyle(Qt::ToolButtonTextOnly);
     fold->setPopupMode(QToolButton::InstantPopup);
     fold->setAutoRaise(true);
@@ -687,10 +693,8 @@ void Ribbon::retranslate() {
         combo->setItemText(0, tr("By layer"));
         combo->setItemText(1, tr("By block"));
     }
-    for (auto* fold : pages_->findChildren<QToolButton*>(QStringLiteral("ribbonPanelFold"))) {
-        const auto source = fold->property("titleSource").toString();
-        fold->setText(QCoreApplication::translate("MainWindow", source.toUtf8().constData()));
-    }
+    for (auto* fold : pages_->findChildren<QToolButton*>(QStringLiteral("ribbonPanelFold")))
+        fold->setText(foldText(fold->property("titleSource").toString()));
     applyPageTitles();
     // The captions are translated after the buttons were measured, and a Russian name can be a good
     // deal longer than the English one it was measured with. Ask again, or the button clips the
