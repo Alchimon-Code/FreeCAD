@@ -29,6 +29,10 @@
   and phantom lines came out solid. The renderer now splits a stroke into the ink of its pattern — ISO
   dash, dot, dash-dot and the Russian names that go with them — and carries the phase from one segment
   of an entity to the next, so a dashed circle reads as one dashed circle.
+- **Leaders on import.** A LEADER was dropped as an unsupported annotation, so a drawing of callouts
+  arrived without its callouts. The stem now arrives as a polyline and the arrowhead as a filled
+  triangle sized by the dimension style the leader names (a tick arrow stays a tick), and the note it
+  points at comes in with the text that carries it.
 - **Splines on import.** A SPLINE record was skipped as an analytic curve too. Its control net is
   walked with de Boor's algorithm — weights included, so a rational arc lands on its circle — into a
   polyline of up to 512 points, and the import summary says the curve was approximated.

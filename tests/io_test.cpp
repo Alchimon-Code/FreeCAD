@@ -623,6 +623,37 @@ TEST_F(Io, LinetypePatternsComeWithTheDrawingAndGoBackOut) {
     EXPECT_DOUBLE_EQ(written[3], -2.);
 }
 
+// A leader is a stem with an arrow at the point it aims at; both pieces are entities the 2D model
+// already has, so a drawing of callouts arrives with its callouts.
+TEST_F(Io, LeadersArriveAsAStemAndAnArrowhead) {
+    auto p = dir / "leader.dxf";
+    put(p, "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nDIMSTYLE\n0\nDIMSTYLE\n2\nSTANDARD\n"
+           "40\n1\n41\n4\n270\n2\n0\nENDTAB\n0\nENDSEC\n" +
+           section + "0\nLEADER\n3\nSTANDARD\n76\n3\n"
+                     "10\n0\n20\n0\n10\n20\n20\n0\n10\n20\n20\n10\n" +
+           line + finish);
+    auto r = registry.read(p, doc);
+    ASSERT_TRUE(r.ok()) << why(r);
+    const Polyline* stem = nullptr;
+    const SolidFace* head = nullptr;
+    for (auto id : doc.entityIds()) {
+        if (auto* poly = dynamic_cast<const Polyline*>(doc.entity(id)))
+            stem = poly;
+        if (auto* face = dynamic_cast<const SolidFace*>(doc.entity(id)))
+            head = face;
+    }
+    ASSERT_NE(stem, nullptr) << "the stem arrives as a polyline";
+    ASSERT_EQ(stem->vertices().size(), 3u);
+    EXPECT_NEAR(stem->vertices().front().point.x, 0., 1e-9);
+    EXPECT_NEAR(stem->vertices().back().point.y, 10., 1e-9);
+    ASSERT_NE(head, nullptr) << "the arrow arrives as a filled triangle";
+    const auto bounds = head->getBounds();
+    EXPECT_NEAR(bounds.min().x, 0., 1e-9);
+    EXPECT_NEAR(bounds.max().x, 4., 1e-9); // as long as the arrow size of the style it names
+    EXPECT_NEAR(bounds.max().y, 4. / 3, 1e-9);
+    EXPECT_EQ(r.skipped, 0u) << "nothing in this file is unsupported";
+}
+
 TEST_F(Io, UnsupportedRealWorldEntitiesAreCountedByType) {
     auto p = dir / "mixed.dxf";
     put(p, section +
@@ -643,7 +674,7 @@ TEST_F(Io, UnsupportedRealWorldEntitiesAreCountedByType) {
     EXPECT_NE(reasons["3DFACE"].find("3D"), std::string::npos);
     EXPECT_NE(reasons["SPLINE"].find("knot"), std::string::npos);
     EXPECT_NE(reasons["POINT"].find("point"), std::string::npos);
-    EXPECT_NE(reasons["LEADER"].find("annotation"), std::string::npos);
+    EXPECT_NE(reasons["LEADER"].find("stem"), std::string::npos);
     EXPECT_NE(reasons["XLINE"].find("construction"), std::string::npos);
 }
 #ifdef PD_TEST_REAL_DWG

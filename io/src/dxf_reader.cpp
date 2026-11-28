@@ -257,8 +257,10 @@ const char* unsupportedReason(const std::string& type) {
 
     if (type == "POINT")
         return "point entity skipped by the 2D model";
-    if (type == "LEADER" || type == "MLEADER" || type == "MULTILEADER" || type == "MLINE")
-        return "leader/multiline annotation skipped";
+    if (type == "MLEADER" || type == "MULTILEADER")
+        return "multileader annotation skipped";
+    if (type == "MLINE")
+        return "multiline annotation skipped";
     if (type == "IMAGE" || type == "WIPEOUT" || type == "PDFUNDERLAY" || type == "DWFUNDERLAY" ||
         type == "DGNUNDERLAY")
         return "external underlay skipped";
@@ -747,6 +749,48 @@ struct Import {
             throw std::invalid_argument("incorrect LWPOLYLINE vertex count");
         return std::make_unique<Polyline>(std::move(vertices), (r.i(70) & 1) != 0);
     }
+    // A leader is a stem of a few vertices with an arrow at the point it aims at. The 2D model has both
+    // pieces already, so the stem arrives as a polyline and the arrowhead as a filled triangle sized by
+    // the dimension style the leader names; the note it carries is a text of its own in the file.
+    std::vector<std::unique_ptr<Entity>> leader(const Record& r, Ocs o) {
+        std::vector<Vec2> points;
+        for (auto& g : r.groups) {
+            if (g.code == 10)
+                points.push_back({o.sign * real(g.value), 0});
+            else if (g.code == 20 && !points.empty())
+                points.back().y = real(g.value);
+        }
+        if (points.size() < 2)
+            throw UnsupportedPart("LEADER without a stem");
+        if (r.get(76) && std::abs(r.i(76)) != static_cast<int>(points.size()))
+            res.warn(r.line, "LEADER", "vertex count does not match the stem; kept the vertices");
+        auto it = styles.find(symbolKey(text(r, 3)));
+        const DimStyle style = it == styles.end() ? DimStyle{} : it->second;
+        std::vector<Vertex> stem;
+        stem.reserve(points.size());
+        for (auto p : points)
+            stem.push_back({p, 0});
+        std::vector<std::unique_ptr<Entity>> out;
+        const Vec2 tip = points.front();
+        const Vec2 leg = points[1] - tip;
+        const double length = leg.length();
+        if (style.arrow == DimStyle::Arrow::Tick && length > EPSILON) {
+            // A tick arrow is a short stroke across the tip rather than a filled head.
+            const Vec2 dir = leg * (1 / length);
+            const Vec2 side = Vec2{-dir.y, dir.x} * (style.arrowSize / 2);
+            std::vector<Vertex> tick{{tip - dir * (style.arrowSize / 2) - side, 0},
+                                     {tip + dir * (style.arrowSize / 2) + side, 0}};
+            out.push_back(std::make_unique<Polyline>(std::move(tick)));
+        } else if (length > EPSILON) {
+            const Vec2 dir = leg * (1 / length), side{-dir.y, dir.x};
+            const double size = std::min(style.arrowSize, length);
+            const Vec2 base = tip + dir * size;
+            out.push_back(std::make_unique<SolidFace>(tip, base + side * (size / 3),
+                                                      base - side * (size / 3)));
+        }
+        out.push_back(std::make_unique<Polyline>(std::move(stem)));
+        return out;
+    }
     std::vector<std::unique_ptr<Entity>> mtext(const Record& r, Ocs o) {
         std::string raw;
         for (auto& g : r.groups)
@@ -800,7 +844,7 @@ struct Import {
         if (r.type != "LINE" && r.type != "CIRCLE" && r.type != "ARC" && r.type != "TEXT" &&
             r.type != "MTEXT" && r.type != "LWPOLYLINE" && r.type != "INSERT" &&
             r.type != "HATCH" && r.type != "DIMENSION" && r.type != "SOLID" && r.type != "ELLIPSE" &&
-            r.type != "SPLINE") {
+            r.type != "SPLINE" && r.type != "LEADER") {
             skip(unsupportedReason(r.type));
             return {};
         }
@@ -825,6 +869,8 @@ struct Import {
         try {
             if (r.type == "MTEXT")
                 out = mtext(r, {nz < 0 ? -1. : 1.});
+            else if (r.type == "LEADER")
+                out = leader(r, {nz < 0 ? -1. : 1.});
             else
                 out.push_back(geometry(r, {nz < 0 ? -1. : 1.}));
         } catch (const UnsupportedPart& err) {
