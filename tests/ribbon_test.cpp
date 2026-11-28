@@ -200,6 +200,25 @@ TEST_F(RibbonWorkspace, AFoldedPanelCarriesTheValuesOfItsBox) {
     EXPECT_EQ(picked, box->itemText(last));
 }
 
+// Folding is a last resort, not the way the strip is drawn: a panel at the left of the page stays open
+// as long as the window has room for it. The strip used to fold every panel of the Home page on a
+// 1520-pixel window — one row of names where the buttons had plenty of space.
+TEST_F(RibbonWorkspace, TheFirstPanelStaysOpenOnAWideWindow) {
+    window->resize(1520, 880);
+    window->show();
+    QApplication::processEvents();
+    auto* ribbon = window->findChild<Ribbon*>();
+    ASSERT_NE(ribbon, nullptr);
+    ribbon->setCurrentPage(0);
+    QApplication::processEvents();
+    QLabel* draw = nullptr;
+    for (auto* label : ribbon->findChildren<QLabel*>(QStringLiteral("ribbonPanelTitle")))
+        if (label->property("titleSource").toString() == QStringLiteral("Draw"))
+            draw = label;
+    ASSERT_NE(draw, nullptr);
+    EXPECT_FALSE(draw->isHidden()) << "the first panel folded although the window was wide";
+}
+
 TEST_F(RibbonWorkspace, EveryPageKeepsToTheHeightOfItsButtons) {
     window->resize(1520, 880);
     window->show();

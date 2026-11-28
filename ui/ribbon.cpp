@@ -57,6 +57,19 @@ class PanelFrame : public QFrame {
             fold_->hide();
     }
     bool canFold() const { return fold_ != nullptr; }
+    // How wide the panel is open, and how wide it is once folded to its name: the strip decides what to
+    // fold from the difference between the two, not from a layout that lags a step behind.
+    int openWidth() const { return minimumSizeHint().width(); }
+    int foldedWidth() const {
+        if (!fold_)
+            return openWidth();
+        int width = fold_->sizeHint().width();
+        if (const auto* box = layout()) {
+            const auto margins = box->contentsMargins();
+            width += margins.left() + margins.right();
+        }
+        return width;
+    }
     bool isFolded() const { return folded_; }
     void setFolded(bool folded) {
         if (folded_ == folded || !canFold() || !body_)
@@ -811,11 +824,22 @@ void Ribbon::fitPanels() {
         static_cast<PanelFrame*>(widget)->setFolded(false);
     row->activate();
     const int room = scroll->viewport()->width();
-    for (int i = int(frames.size()) - 1; i >= 0 && row->minimumSize().width() > room; --i)
-        if (auto* frame = static_cast<PanelFrame*>(frames[i]); frame->canFold()) {
-            frame->setFolded(true);
-            row->activate();
-        }
+    // The widths are added up instead of asking the row after every fold: a hidden body reaches the
+    // layout a moment later than the question, and a strip that folded a panel too many never unfolds it
+    // again — the whole page ended up as one row of names on a window wide enough for the buttons.
+    const int spacing = row->spacing();
+    int total = spacing * int(frames.size());
+    for (auto* widget : frames)
+        if (auto* frame = static_cast<PanelFrame*>(widget))
+            total += frame->openWidth();
+    for (int i = int(frames.size()) - 1; i >= 0 && total > room; --i) {
+        auto* frame = static_cast<PanelFrame*>(frames[i]);
+        if (!frame || !frame->canFold())
+            continue;
+        total -= std::max(0, frame->openWidth() - frame->foldedWidth());
+        frame->setFolded(true);
+    }
+    row->activate();
     if (QWidget* content = scroll->widget())
         content->updateGeometry();
 }
