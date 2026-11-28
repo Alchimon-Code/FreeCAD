@@ -6,3 +6,4 @@ ribbon names have room 2026-12-07T14:10:00Z
 ribbon arrow room 2026-12-07T16:20:00Z
 compact folded names 2026-12-07T18:00:00Z
 multiline import 2026-12-07T20:10:00Z
+folded panels hug their names 2026-12-07T21:40:00Z
