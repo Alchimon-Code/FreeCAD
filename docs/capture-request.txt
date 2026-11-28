@@ -4,3 +4,4 @@ ribbon folding measured 2026-12-07T11:05:00Z
 folded width measured 2026-12-07T12:40:00Z
 ribbon names have room 2026-12-07T14:10:00Z
 ribbon arrow room 2026-12-07T16:20:00Z
+compact folded names 2026-12-07T18:00:00Z
