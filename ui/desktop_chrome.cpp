@@ -27,6 +27,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include <QComboBox>
+#include <QCoreApplication>
 namespace {
 // Render the original SVG at the painter's actual device scale, using the current palette.
 class DraftIcon final : public QIconEngine {
@@ -448,7 +449,8 @@ void MainWindow::buildRibbon() {
                       list({"DIMLINEAR", "DIMALIGNED", "DIMANGULAR", "DIMRADIUS", "DIMDIAMETER",
                             "DIMSTYLE", "DIST", "AREA"}),
                       3);
-    ribbon_->addPanelWidget("home", QT_TRANSLATE_NOOP("MainWindow", "Layers"), ribbon_->layerBox());
+    ribbon_->addPanelWidget("home", QT_TRANSLATE_NOOP("MainWindow", "Layers"), ribbon_->layerBox(),
+                            ribbon_->boxMenu(ribbon_->layerBox()));
     ribbon_->addPanel("home", QT_TRANSLATE_NOOP("MainWindow", "Blocks"), list({"BLOCK", "INSERT"}));
     // Colour and line weight live in one Properties group. AutoCAD stacks the two lists; side by side
     // they cost one row instead of two, and the Home page is as tall as the band that carries it.
@@ -458,7 +460,16 @@ void MainWindow::buildRibbon() {
     propertiesBox->setSpacing(6);
     propertiesBox->addWidget(ribbon_->colorBox());
     propertiesBox->addWidget(ribbon_->weightBox());
-    ribbon_->addPanelWidget("home", QT_TRANSLATE_NOOP("MainWindow", "Properties"), properties);
+    // Folded, the panel's name keeps both lists: a menu of colours and one of line weights, each
+    // answering exactly as the box it stands for.
+    auto colors = ribbon_->boxMenu(ribbon_->colorBox());
+    auto weights = ribbon_->boxMenu(ribbon_->weightBox());
+    ribbon_->addPanelWidget("home", QT_TRANSLATE_NOOP("MainWindow", "Properties"), properties,
+                            [colors, weights](QMenu* menu) {
+                                colors(menu->addMenu(QCoreApplication::translate("MainWindow", "Colour")));
+                                weights(menu->addMenu(
+                                    QCoreApplication::translate("MainWindow", "Line weight")));
+                            });
     // The Insert page carries what AutoCAD's does: the block pair, the clipboard with its base point,
     // the drawing itself and the ways out of it. Four panels instead of three keeps the page honest
     // about where a command lives.

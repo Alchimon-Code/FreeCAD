@@ -1212,6 +1212,10 @@
         <translation>Вес линии</translation>
     </message>
     <message>
+        <source>Colour</source>
+        <translation>Цвет</translation>
+    </message>
+    <message>
         <source>Block</source>
         <translation>Блок</translation>
     </message>

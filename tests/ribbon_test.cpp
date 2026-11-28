@@ -169,6 +169,36 @@ TEST_F(RibbonWorkspace, TheStripFoldsAPanelInsteadOfCuttingIt) {
     EXPECT_EQ(scroll->horizontalScrollBar()->maximum(), 0);
 }
 
+// A panel of widgets folds like a panel of commands. The Layers panel is the widest thing on the Home
+// page; before this it was the one panel that could not make room, so a narrow window kept it in place
+// and squeezed everything else. Folded, its name stands for the list itself.
+TEST_F(RibbonWorkspace, AFoldedPanelCarriesTheValuesOfItsBox) {
+    window->resize(1240, 800);
+    window->show();
+    QApplication::processEvents();
+    auto* ribbon = window->findChild<Ribbon*>();
+    ASSERT_NE(ribbon, nullptr);
+    QToolButton* layers = nullptr;
+    for (auto* fold : ribbon->findChildren<QToolButton*>(QStringLiteral("ribbonPanelFold")))
+        if (fold->property("titleSource").toString() == QStringLiteral("Layers"))
+            layers = fold;
+    ASSERT_NE(layers, nullptr) << "the layers panel has no folded form";
+    ASSERT_NE(layers->menu(), nullptr);
+    EXPECT_FALSE(layers->menu()->actions().isEmpty()) << "a folded panel opens an empty menu";
+    auto* box = ribbon->layerBox();
+    ASSERT_GT(box->count(), 0);
+    EXPECT_EQ(layers->menu()->actions().size(), box->count());
+    EXPECT_EQ(layers->menu()->actions().first()->text(), box->itemText(0));
+    // Picking an entry is a click in the list: the box takes the value and the ribbon hears about it.
+    const int last = box->count() - 1;
+    QString picked;
+    connect(ribbon, &Ribbon::layerPicked, ribbon, [&picked](const QString& name) { picked = name; });
+    auto* entry = layers->menu()->actions().at(last);
+    entry->trigger();
+    EXPECT_EQ(box->currentIndex(), last);
+    EXPECT_EQ(picked, box->itemText(last));
+}
+
 TEST_F(RibbonWorkspace, EveryPageKeepsToTheHeightOfItsButtons) {
     window->resize(1520, 880);
     window->show();

@@ -4,12 +4,16 @@
 #include <QList>
 #include <QWidget>
 
+#include <functional>
+
 class QAction;
 class QComboBox;
+class QMenu;
 class QLabel;
 class QStackedWidget;
 class QTabBar;
 class QToolBar;
+class QToolButton;
 class QResizeEvent;
 
 // A compact Office-style ribbon built from existing QActions: no second command registry, so the
@@ -23,7 +27,14 @@ class Ribbon final : public QWidget {
     // one column per `columns` entries.
     void addPanel(const QString& page, const QString& title, const QList<QAction*>& actions,
                   int columns = 1, int primary = 1);
-    void addPanelWidget(const QString& page, const QString& title, QWidget* widget);
+    // A panel of widgets has no commands to hand to a menu, so it is given a filler: the menu behind the
+    // folded name is rebuilt every time it opens and offers the values the widgets hold. Without one the
+    // panel cannot fold at all and stays the widest thing on the strip.
+    void addPanelWidget(const QString& page, const QString& title, QWidget* widget,
+                        const std::function<void(QMenu*)>& fill = {});
+    // The values of a box as menu entries: picking one leaves the box on that choice and answers with the
+    // box's own signal.
+    std::function<void(QMenu*)> boxMenu(QComboBox* box);
     void setQuickAccess(const QList<QAction*>& actions);
     void setCurrentPage(int index);
     [[nodiscard]] int currentPage() const;
@@ -62,6 +73,11 @@ class Ribbon final : public QWidget {
     void syncChevrons();
     void askBandForRoom();
     void applyPageTitles();
+    void chooseBoxValue(QComboBox* box, int index);
+    // A list that changes — a layer added, a drawing opened — has to reach the menu behind the folded
+    // name without waiting for a click.
+    void refillFoldMenus();
+    void registerFold(QToolButton* fold, const std::function<void(QMenu*)>& fill);
     QTabBar* tabs_;
     QStackedWidget* pages_;
     QToolBar* quickAccess_;
@@ -69,6 +85,7 @@ class Ribbon final : public QWidget {
     QHash<QString, int> index_;
     QHash<QString, QWidget*> rows_; // the scrolling page content, without the viewport
     QList<QLabel*> panelLabels_;
+    QHash<QToolButton*, std::function<void(QMenu*)>> fillers_;
     // Frames that can fold to their name, per page: the panel class lives in the source file, so the
     // list is kept by widget.
     QHash<QString, QList<QWidget*>> panels_;

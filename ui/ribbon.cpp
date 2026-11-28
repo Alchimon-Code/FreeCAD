@@ -419,12 +419,67 @@ Ribbon::Ribbon(QWidget* parent) : QWidget(parent) {
     weight_->addItem(tr("By block"), QStringLiteral("ByBlock"));
     for (double mm : {0.05, 0.09, 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0})
         weight_->addItem(QStringLiteral("%1 mm").arg(mm, 0, 'f', 2), mm);
-    connect(layer_, &QComboBox::activated, this,
-            [this](int) { emit layerPicked(layer_->currentText()); });
-    connect(color_, &QComboBox::activated, this,
-            [this](int) { emit colorPicked(color_->currentData()); });
-    connect(weight_, &QComboBox::activated, this,
-            [this](int) { emit weightPicked(weight_->currentData()); });
+    // One chooser for the list and for the menu that stands for it when its panel is folded: a value
+    // picked either way has to leave the box in the same state and report the same thing.
+    for (auto* box : {layer_, color_, weight_})
+        connect(box, &QComboBox::activated, this, [this, box](int index) { chooseBoxValue(box, index); });
+}
+
+// Every folded panel can be re-asked for its entries: its menu is filled at creation, again whenever
+// the strip settles, and again just before it opens — what a click shows is never a stale list.
+void Ribbon::registerFold(QToolButton* fold, const std::function<void(QMenu*)>& fill) {
+    if (!fold || !fold->menu() || !fill)
+        return;
+    fillers_.insert(fold, fill);
+    connect(fold->menu(), &QMenu::aboutToShow, fold, [this, fold] {
+        if (!fillers_.contains(fold) || !fold->menu())
+            return;
+        fold->menu()->clear();
+        fillers_.value(fold)(fold->menu());
+    });
+}
+
+void Ribbon::refillFoldMenus() {
+    for (auto it = fillers_.cbegin(); it != fillers_.cend(); ++it) {
+        if (!it.key() || !it.key()->menu())
+            continue;
+        // A menu that is already open is not rebuilt under the pointer — picking its own entry can bring
+        // the strip back here — but the next open fills it again anyway.
+        if (it.key()->menu()->isVisible())
+            continue;
+        it.key()->menu()->clear();
+        it.value()(it.key()->menu());
+    }
+}
+
+void Ribbon::chooseBoxValue(QComboBox* box, int index) {
+    if (!box || index < 0 || index >= box->count())
+        return;
+    box->setCurrentIndex(index);
+    if (box == layer_)
+        emit layerPicked(box->currentText());
+    else if (box == color_)
+        emit colorPicked(box->itemData(index));
+    else if (box == weight_)
+        emit weightPicked(box->itemData(index));
+}
+
+std::function<void(QMenu*)> Ribbon::boxMenu(QComboBox* box) {
+    return [this, box](QMenu* menu) {
+        if (!box || !menu)
+            return;
+        menu->clear();
+        for (int i = 0; i < box->count(); ++i) {
+            auto* entry = menu->addAction(box->itemText(i));
+            entry->setCheckable(true);
+            entry->setChecked(i == box->currentIndex());
+            // The ribbon, not the box, knows what a choice means: the same handler serves the list and
+            // the menu, so the box ends up in the same state either way.
+            QObject::connect(entry, &QAction::triggered, this, [this, box, i] {
+                chooseBoxValue(box, i);
+            });
+        }
+    };
 }
 
 void Ribbon::addPage(const QString& key) {
@@ -461,8 +516,10 @@ QWidget* Ribbon::page(const QString& key) {
     return widget ? widget : pages_->widget(index_[key]);
 }
 
-// The name of a folded panel is a button, and the button carries the entries of that panel.
-static QToolButton* foldButton(const QString& title, const QList<QAction*>& actions, QWidget* parent) {
+// The name of a folded panel is a button, and the button carries the entries of that panel: the
+// commands of a panel of buttons, the values of a panel of widgets.
+static QToolButton* foldButton(const QString& title, const std::function<void(QMenu*)>& fill,
+                               QWidget* parent) {
     auto* fold = new QToolButton(parent);
     fold->setObjectName("ribbonPanelFold");
     fold->setProperty("titleSource", title);
@@ -471,8 +528,10 @@ static QToolButton* foldButton(const QString& title, const QList<QAction*>& acti
     fold->setPopupMode(QToolButton::InstantPopup);
     fold->setAutoRaise(true);
     auto* menu = new QMenu(fold);
-    for (auto* action : actions)
-        menu->addAction(action);
+    // Filled now as well as on every open: the strip is measured before anything is popped up, and an
+    // empty menu would read as a panel without entries.
+    if (fill)
+        fill(menu);
     fold->setMenu(menu);
     fold->hide();
     return fold;
@@ -519,7 +578,14 @@ void Ribbon::addPanel(const QString& pageKey, const QString& title, const QList<
         buttons->setMinimumHeight(rows * rowHeight + (rows - 1) * grid->spacing());
     auto* box = qobject_cast<QVBoxLayout*>(frame->layout());
     box->insertWidget(0, buttons);
-    auto* fold = foldButton(title, actions, frame);
+    // The name of a folded panel carries the same commands as the panel does, and it carries them
+    // again whenever the panel is asked for them.
+    const auto entries = [actions](QMenu* menu) {
+        for (auto* action : actions)
+            menu->addAction(action);
+    };
+    auto* fold = foldButton(title, entries, frame);
+    registerFold(fold, entries);
     box->insertWidget(1, fold);
     auto* panel = static_cast<PanelFrame*>(frame);
     panel->setParts(buttons, label, fold);
@@ -529,7 +595,8 @@ void Ribbon::addPanel(const QString& pageKey, const QString& title, const QList<
     evenColumns();
 }
 
-void Ribbon::addPanelWidget(const QString& pageKey, const QString& title, QWidget* widget) {
+void Ribbon::addPanelWidget(const QString& pageKey, const QString& title, QWidget* widget,
+                            const std::function<void(QMenu*)>& fill) {
     auto* target = page(pageKey);
     auto* row = qobject_cast<QHBoxLayout*>(target->layout());
     QLabel* label = nullptr;
@@ -542,6 +609,16 @@ void Ribbon::addPanelWidget(const QString& pageKey, const QString& title, QWidge
     holder->setMinimumHeight(widget->sizeHint().height() + 4);
     auto* box = qobject_cast<QVBoxLayout*>(frame->layout());
     box->insertWidget(0, holder);
+    // A panel of widgets folds the same way a panel of buttons does: the box disappears and its name
+    // stays, carrying the values in its menu. The Layers panel was the widest thing on the Home page
+    // and, before this, the one panel that could not make room for the others.
+    auto* fold = foldButton(title, fill, frame);
+    if (fill)
+        registerFold(fold, fill);
+    box->insertWidget(1, fold);
+    auto* panel = static_cast<PanelFrame*>(frame);
+    panel->setParts(holder, label, fold);
+    panels_[pageKey].append(panel);
     row->insertWidget(row->count() - 1, frame);
     panelLabels_.append(label);
 }
@@ -724,6 +801,9 @@ void Ribbon::fitPanels() {
     auto* row = qobject_cast<QHBoxLayout*>(scroll->widget()->layout());
     if (!row)
         return;
+    // A menu behind a folded name is measured with the panels: it is filled here, so a panel that
+    // folds while its list is still empty never opens on nothing.
+    refillFoldMenus();
     const int page = pages_->currentIndex();
     const QString key = index_.key(page);
     auto& frames = panels_[key];
@@ -770,4 +850,7 @@ void Ribbon::refreshLayers(const QStringList& names, const QString& current) {
     layer_->addItems(names);
     const int found = current.isEmpty() ? -1 : layer_->findText(current);
     layer_->setCurrentIndex(found >= 0 ? found : (layer_->count() ? 0 : -1));
+    // The folded Layers panel stands for the same list: a layer added to the drawing has to appear in its
+    // menu without waiting for the next click.
+    refillFoldMenus();
 }
