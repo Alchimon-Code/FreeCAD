@@ -192,7 +192,8 @@ TEST_F(RibbonWorkspace, AFoldedPanelCarriesTheValuesOfItsBox) {
     // Picking an entry is a click in the list: the box takes the value and the ribbon hears about it.
     const int last = box->count() - 1;
     QString picked;
-    connect(ribbon, &Ribbon::layerPicked, ribbon, [&picked](const QString& name) { picked = name; });
+    QObject::connect(ribbon, &Ribbon::layerPicked, ribbon,
+                     [&picked](const QString& name) { picked = name; });
     auto* entry = layers->menu()->actions().at(last);
     entry->trigger();
     EXPECT_EQ(box->currentIndex(), last);
