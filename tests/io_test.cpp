@@ -700,6 +700,39 @@ TEST_F(Io, APointArrivesAsADotAtItsPlace) {
     EXPECT_NE(reason.find("dot"), std::string::npos);
 }
 
+// A multiline draws a wall as a run of parallel lines. The offsets belong to the style; where the wall
+// runs belongs to the drawing, and that is what has to survive the import.
+TEST_F(Io, MultilinesArriveAsTheLineTheyRunAlong) {
+    auto p = dir / "walls.dxf";
+    put(p, section +
+               "0\nMLINE\n2\nSTANDARD\n40\n1\n70\n3\n11\n0\n21\n0\n11\n10\n21\n0\n"
+               "11\n10\n21\n5\n" +
+               finish);
+    auto r = registry.read(p, doc);
+    ASSERT_TRUE(r.ok()) << why(r);
+    ASSERT_EQ(doc.size(), 1u);
+    EXPECT_EQ(r.skipped, 0u);
+    auto& run = dynamic_cast<const Polyline&>(*doc.entity(doc.entityIds().front()));
+    ASSERT_EQ(run.vertices().size(), 3u);
+    near(run.vertices()[0].point, {0, 0});
+    near(run.vertices()[1].point, {10, 0});
+    near(run.vertices()[2].point, {10, 5});
+    EXPECT_FALSE(run.closed());
+    auto reason = std::string{};
+    for (auto& d : r.diagnostics)
+        if (d.subject == "MLINE")
+            reason = d.message;
+    EXPECT_NE(reason.find("centre line"), std::string::npos);
+    // A run that comes back to its first point is a closed wall.
+    auto q = dir / "closed.dxf";
+    put(q, section + "0\nMLINE\n70\n3\n11\n0\n21\n0\n11\n4\n21\n0\n11\n0\n21\n0\n" + finish);
+    Document again;
+    ASSERT_TRUE(registry.read(q, again).ok());
+    auto& loop = dynamic_cast<const Polyline&>(*again.entity(again.entityIds().front()));
+    EXPECT_TRUE(loop.closed());
+    EXPECT_EQ(loop.vertices().size(), 2u);
+}
+
 TEST_F(Io, UnsupportedRealWorldEntitiesAreCountedByType) {
     auto p = dir / "mixed.dxf";
     put(p, section +

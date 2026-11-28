@@ -257,8 +257,6 @@ const char* unsupportedReason(const std::string& type) {
 
     if (type == "MLEADER" || type == "MULTILEADER")
         return "multileader annotation skipped";
-    if (type == "MLINE")
-        return "multiline annotation skipped";
     if (type == "IMAGE" || type == "WIPEOUT" || type == "PDFUNDERLAY" || type == "DWFUNDERLAY" ||
         type == "DGNUNDERLAY")
         return "external underlay skipped";
@@ -747,6 +745,25 @@ struct Import {
             return std::make_unique<Arc>(CircularArc(o.world(r.xy(10)), r.required(40),
                                                      (o.sign > 0 ? a : 180 - a) * rad, o.sign * sweep * rad));
         }
+        if (r.type == "MLINE") {
+            // A multiline is a wall drawn as several parallel lines: the offsets live in the style, and
+            // what a drawing needs kept is where the wall runs. The run of vertices arrives as a
+            // polyline; the parallel lines can be built again from the style, the centre line cannot.
+            std::vector<Vertex> run;
+            for (auto& g : r.groups) {
+                if (g.code == 11)
+                    run.push_back({{o.sign * real(g.value), 0}, 0});
+                else if (g.code == 21 && !run.empty())
+                    run.back().point.y = real(g.value);
+            }
+            if (run.size() < 2)
+                throw UnsupportedPart("MLINE without vertices");
+            res.warn(r.line, r.type, "multiline imported as its centre line; parallel offsets are not kept");
+            const bool closed = (run.front().point - run.back().point).length() <= EPSILON;
+            if (closed)
+                run.pop_back();
+            return std::make_unique<Polyline>(std::move(run), closed);
+        }
         std::vector<Vertex> vertices;
         bool y = false;
         for (auto& g : r.groups) {
@@ -865,7 +882,7 @@ struct Import {
             r.type != "MTEXT" && r.type != "LWPOLYLINE" && r.type != "INSERT" &&
             r.type != "HATCH" && r.type != "DIMENSION" && r.type != "SOLID" && r.type != "ELLIPSE" &&
             r.type != "SPLINE" && r.type != "LEADER" && r.type != "ATTRIB" && r.type != "ATTDEF" &&
-            r.type != "POINT") {
+            r.type != "POINT" && r.type != "MLINE") {
             skip(unsupportedReason(r.type));
             return {};
         }

@@ -39,6 +39,9 @@
 - **The strip folds only what does not fit.** The ribbon asked a layout that lags a step behind the fold,
   so on a 1520-pixel window the whole Home page folded down to a row of names. The widths are added up
   from the panels themselves now, with room for the arrow of a folded name at the right edge.
+- **Multilines on import.** A wall drawn as an MLINE was skipped by name, so a plan whose walls are
+  multilines opened without them. The run of vertices now arrives as a polyline along the centre line, and
+  the import summary says the parallel offsets of the style are not kept.
 - **Points on import.** A POINT used to be dropped; it now arrives as a dot at its place, sized by
   `$PDSIZE` from the header (`1` model unit across when the drawing leaves it at zero), so survey
   marks and node points are visible instead of silently missing. The marker shape of `$PDMODE` is a
