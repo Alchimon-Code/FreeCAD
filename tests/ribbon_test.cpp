@@ -15,6 +15,7 @@
 #include <QComboBox>
 #include <QDockWidget>
 #include <QEnterEvent>
+#include <QFrame>
 #include <QGridLayout>
 #include <QImage>
 #include <QPixmap>
@@ -203,6 +204,29 @@ TEST_F(RibbonWorkspace, AFoldedPanelCarriesTheValuesOfItsBox) {
 // Folding is a last resort, not the way the strip is drawn: a panel at the left of the page stays open
 // as long as the window has room for it. The strip used to fold every panel of the Home page on a
 // 1520-pixel window — one row of names where the buttons had plenty of space.
+// The strip is as wide as the window and never wider. A panel that hangs over the right edge is a name
+// under the frame of the window, which reads as a cut-off word rather than as a way to the commands.
+TEST_F(RibbonWorkspace, TheStripFitsInsideTheWindow) {
+    window->resize(1520, 880);
+    window->show();
+    QApplication::processEvents();
+    auto* ribbon = window->findChild<Ribbon*>();
+    ASSERT_NE(ribbon, nullptr);
+    auto* stack = child<QStackedWidget>("ribbonPages");
+    ASSERT_NE(stack, nullptr);
+    auto* scroll = qobject_cast<QScrollArea*>(stack->currentWidget());
+    ASSERT_NE(scroll, nullptr);
+    QWidget* content = scroll->widget();
+    ASSERT_NE(content, nullptr);
+    const int room = scroll->viewport()->width();
+    const int needed = content->minimumSizeHint().width();
+    int edge = 0;
+    for (auto* frame : content->findChildren<QFrame*>(QStringLiteral("ribbonPanel")))
+        edge = std::max(edge, frame->geometry().right() + 1);
+    EXPECT_LE(needed, room) << "Actual: the strip asks for " << needed << " in room " << room;
+    EXPECT_LE(edge, room) << "Actual: the last panel ends at " << edge << " in room " << room;
+}
+
 TEST_F(RibbonWorkspace, TheFirstPanelStaysOpenOnAWideWindow) {
     window->resize(1520, 880);
     window->show();
