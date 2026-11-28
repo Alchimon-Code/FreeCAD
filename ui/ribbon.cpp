@@ -59,7 +59,7 @@ class PanelFrame : public QFrame {
     bool canFold() const { return fold_ != nullptr; }
     // How wide the panel is once folded to its name. The size hint of the button is the name plus the
     // arrow the style draws beside it; the frame's own margins come on top.
-    int foldedWidth() const { return fold_ ? fold_->sizeHint().width() + 8 : 0; }
+    int foldedWidth() const { return fold_ ? fold_->sizeHint().width() + 16 : 0; }
     bool isFolded() const { return folded_; }
     void setFolded(bool folded) {
         if (folded_ == folded || !canFold() || !body_)
@@ -263,7 +263,10 @@ void fitCaption(QToolButton* button) {
     // the margins it reports, so the reserve carries a little air: an extra pixel here costs nothing,
     // an elided caption costs the user a tooltip on every command.
     const int caption = button->fontMetrics().horizontalAdvance(opt.text);
-    const int needed = std::max(hint.width(), caption + margins + (beside ? 10 : 24));
+    // A small entry carries its icon beside the caption, and the style's hint for such a button counts the
+    // glyph but not always the air around it: the icon takes its own room on top of the words.
+    const int icon = beside ? button->iconSize().width() + 6 : 0;
+    const int needed = std::max(hint.width(), caption + margins + icon + (beside ? 8 : 24));
     button->setMinimumWidth(needed);
     button->setMaximumWidth(needed);
     button->setMinimumHeight(hint.height());
