@@ -57,6 +57,9 @@ class PanelFrame : public QFrame {
             fold_->hide();
     }
     bool canFold() const { return fold_ != nullptr; }
+    // How wide the panel is once folded to its name. The size hint of the button is the name plus the
+    // arrow the style draws beside it; the frame's own margins come on top.
+    int foldedWidth() const { return fold_ ? fold_->sizeHint().width() + 8 : 0; }
     bool isFolded() const { return folded_; }
     void setFolded(bool folded) {
         if (folded_ == folded || !canFold() || !body_)
@@ -811,36 +814,26 @@ void Ribbon::fitPanels() {
         static_cast<PanelFrame*>(widget)->setFolded(false);
     row->activate();
     const int room = scroll->viewport()->width();
-    // Both widths of a panel are measured here, with the panel itself: asking the row after every fold
-    // reads a layout that lags a step behind, and a strip that folded a panel too many never unfolds it
+    // The widths are added up instead of asking the row after every fold: a hidden body reaches the
+    // layout a moment later than the question, and a strip that folded a panel too many never unfolds it
     // again — the whole Home page ended up as one row of names on a window wide enough for the buttons.
-    const auto width = [](PanelFrame* frame) {
-        frame->layout()->invalidate();
-        frame->layout()->activate();
-        return frame->minimumSizeHint().width();
-    };
-    QList<int> open, folded;
-    for (auto* widget : frames) {
-        auto* frame = static_cast<PanelFrame*>(widget);
-        const int unfolded = width(frame);
-        open << unfolded;
-        folded << unfolded;
-        if (frame->canFold()) {
-            frame->setFolded(true);
-            folded.last() = width(frame);
-            frame->setFolded(false);
-        }
-    }
     const auto margins = row->contentsMargins();
+    const auto open = [](PanelFrame* frame) { return frame->minimumSizeHint().width(); };
     int total = margins.left() + margins.right() + row->spacing() * (int(frames.size()) + 1);
-    for (int w : open)
-        total += w;
-    // A couple of pixels of air: a name that ends exactly at the edge reads as cut off by the window.
-    for (int i = int(frames.size()) - 1; i >= 0 && total > room - 2; --i) {
-        if (folded[i] >= open[i])
+    for (auto* widget : frames)
+        if (auto* frame = static_cast<PanelFrame*>(widget))
+            total += open(frame);
+    // Sixteen pixels of air at the right end: the last name sits inside the window instead of under its
+    // edge, where it reads as cut off.
+    for (int i = int(frames.size()) - 1; i >= 0 && total > room - 16; --i) {
+        auto* frame = static_cast<PanelFrame*>(frames[i]);
+        if (!frame || !frame->canFold())
             continue;
-        total -= open[i] - folded[i];
-        static_cast<PanelFrame*>(frames[i])->setFolded(true);
+        const int saving = open(frame) - frame->foldedWidth();
+        if (saving <= 0)
+            continue;
+        total -= saving;
+        frame->setFolded(true);
     }
     row->activate();
     if (QWidget* content = scroll->widget())
