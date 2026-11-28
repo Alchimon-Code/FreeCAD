@@ -69,6 +69,10 @@ class PanelFrame : public QFrame {
         if (caption_)
             caption_->setVisible(!folded);
         fold_->setVisible(folded);
+        // A folded panel is as wide as its name: without the ceiling the strip hands it the room it no
+        // longer uses and the name sits in an empty box. Unfolded, the panel takes what the layout gives.
+        setMaximumWidth(folded ? std::max(fold_->sizeHint().width() + 8, minimumSizeHint().width())
+                               : QWIDGETSIZE_MAX);
         updateGeometry();
     }
 
