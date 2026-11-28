@@ -32,6 +32,13 @@
 - **Title blocks on import.** The value of an ATTRIB now arrives as a text at its own place, so the text
   of a title block or a revision table is there instead of an empty frame; the ATTDEF of a block
   definition is a placeholder and is not drawn, except a constant attribute, which every insert shows.
+- **Panels of widgets fold too.** The Layers and Properties panels are boxes rather than commands, and
+  they had no folded form: on a narrow window they kept their full width while every panel around them
+  folded, and the two boxes squeezed the strip. Folded, the name of the panel carries the values — the
+  layers, the colours and the line weights — in a menu that follows the list.
+- **The strip folds only what does not fit.** The ribbon asked a layout that lags a step behind the fold,
+  so on a 1520-pixel window the whole Home page folded down to a row of names. The widths are added up
+  from the panels themselves now, with room for the arrow of a folded name at the right edge.
 - **Points on import.** A POINT used to be dropped; it now arrives as a dot at its place, sized by
   `$PDSIZE` from the header (`1` model unit across when the drawing leaves it at zero), so survey
   marks and node points are visible instead of silently missing. The marker shape of `$PDMODE` is a

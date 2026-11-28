@@ -823,9 +823,9 @@ void Ribbon::fitPanels() {
     for (auto* widget : frames)
         if (auto* frame = static_cast<PanelFrame*>(widget))
             total += open(frame);
-    // Sixteen pixels of air at the right end: the last name sits inside the window instead of under its
-    // edge, where it reads as cut off.
-    for (int i = int(frames.size()) - 1; i >= 0 && total > room - 16; --i) {
+    // Room to spare at the right end: a folded name draws the arrow of its menu beside the word, and a
+    // name that ends at the very edge of the window shows the word and loses the arrow.
+    for (int i = int(frames.size()) - 1; i >= 0 && total > room - 28; --i) {
         auto* frame = static_cast<PanelFrame*>(frames[i]);
         if (!frame || !frame->canFold())
             continue;
